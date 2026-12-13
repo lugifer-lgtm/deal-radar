@@ -5,27 +5,36 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Deal Radar</title>
   <style>
-    :root { --bg:#0d1117; --card:#161b22; --border:#30363d; --text:#e6edf3; --muted:#8b949e; --accent:#58a6ff; }
-    body { margin:0; font-family:system-ui,sans-serif; background:var(--bg); color:var(--text); padding:1rem; max-width:960px; margin-inline:auto; }
+    :root { --bg:#090d16; --card:#111827; --border:#1f2937; --text:#f3f4f6; --muted:#9ca3af; --accent:#38bdf8; }
+    * { box-sizing:border-box; }
+    body { margin:0; font-family:system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--text); padding:1.25rem; max-width:1080px; margin-inline:auto; }
     header { display:flex; flex-wrap:wrap; gap:.75rem; align-items:center; justify-content:space-between; margin-bottom:1rem; }
-    input { background:var(--card); border:1px solid var(--border); color:var(--text); padding:.5rem .75rem; border-radius:6px; flex:1; min-width:200px; }
-    .pills { display:flex; flex-wrap:wrap; gap:.4rem; margin-bottom:1rem; }
-    button { background:var(--card); border:1px solid var(--border); color:var(--text); padding:.35rem .7rem; border-radius:999px; cursor:pointer; font-size:.85rem; }
-    button.active { background:var(--accent); color:#000; border-color:var(--accent); font-weight:600; }
-    .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(280px,1fr)); gap:.75rem; }
-    .card { background:var(--card); border:1px solid var(--border); border-radius:8px; padding:.9rem; display:flex; flex-direction:column; justify-content:space-between; gap:.75rem; }
-    .card.claimed { opacity:.45; }
-    .meta { display:flex; justify-content:space-between; font-size:.75rem; color:var(--muted); }
-    .title { font-size:.95rem; font-weight:600; line-height:1.35; }
+    .brand { display:flex; align-items:center; gap:.6rem; }
+    .count { background:#1e293b; color:var(--accent); font-size:.75rem; padding:.2rem .55rem; border-radius:999px; font-weight:600; }
+    input[type="search"] { background:var(--card); border:1px solid var(--border); color:var(--text); padding:.55rem .85rem; border-radius:8px; flex:1; min-width:220px; outline:none; }
+    input[type="search"]:focus { border-color:var(--accent); }
+    .pills { display:flex; flex-wrap:wrap; gap:.45rem; margin-bottom:1.1rem; }
+    button { background:var(--card); border:1px solid var(--border); color:var(--text); padding:.38rem .75rem; border-radius:999px; cursor:pointer; font-size:.82rem; transition:.15s; }
+    button:hover { border-color:var(--accent); }
+    button.active { background:var(--accent); color:#090d16; border-color:var(--accent); font-weight:700; }
+    .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(300px,1fr)); gap:.85rem; }
+    .card { background:var(--card); border:1px solid var(--border); border-radius:12px; padding:1rem; display:flex; flex-direction:column; justify-content:space-between; gap:.85rem; transition:transform .15s,border-color .15s; }
+    .card:hover { transform:translateY(-2px); border-color:#334155; }
+    .card.claimed { opacity:.42; }
+    .meta { display:flex; justify-content:space-between; align-items:center; gap:.5rem; font-size:.74rem; color:var(--muted); }
+    .badges { display:flex; gap:.35rem; flex-wrap:wrap; }
+    .badge { background:#1e293b; color:#cbd5e1; padding:.15rem .5rem; border-radius:6px; font-weight:600; }
+    .badge.plat { background:#0c4a6e; color:#7dd3fc; }
+    .title { font-size:.98rem; font-weight:600; line-height:1.4; margin-top:.45rem; }
     .actions { display:flex; gap:.5rem; }
-    a.btn { flex:1; text-align:center; background:var(--accent); color:#000; text-decoration:none; padding:.4rem; border-radius:6px; font-weight:600; font-size:.85rem; }
+    a.btn { flex:1; text-align:center; background:var(--accent); color:#090d16; text-decoration:none; padding:.48rem; border-radius:8px; font-weight:700; font-size:.84rem; }
   </style>
 </head>
 <body>
   <header>
-    <h2 style="margin:0">Deal Radar</h2>
-    <input id="q" type="search" placeholder="Search deals..." />
-    <label style="font-size:.85rem;color:var(--muted)"><input id="showClaimed" type="checkbox" style="min-width:auto"> Show claimed</label>
+    <div class="brand"><h2 style="margin:0">Deal Radar</h2><span id="count" class="count">0</span></div>
+    <input id="q" type="search" placeholder="Search games, Steam, Epic, DLC..." />
+    <label style="font-size:.84rem;color:var(--muted);cursor:pointer"><input id="showClaimed" type="checkbox"> Show claimed</label>
   </header>
   <div id="pills" class="pills"></div>
   <div id="grid" class="grid"></div>
@@ -33,17 +42,31 @@
     let items = [], src = 'ALL';
     const claimed = new Set(JSON.parse(localStorage.getItem('claimed') || '[]'));
     const save = () => localStorage.setItem('claimed', JSON.stringify([...claimed]));
+    const ago = iso => {
+      const m = Math.floor((Date.now() - new Date(iso)) / 60000);
+      if (m < 60) return `${Math.max(1, m)}m ago`;
+      const h = Math.floor(m / 60);
+      return h < 48 ? `${h}h ago` : `${Math.floor(h / 24)}d ago`;
+    };
     const render = () => {
       const term = q.value.toLowerCase(), show = showClaimed.checked;
-      grid.innerHTML = items.filter(i =>
+      const visible = items.filter(i =>
         (src === 'ALL' || i.source === src) &&
         (show || !claimed.has(i.id)) &&
-        i.title.toLowerCase().includes(term)
-      ).map(i => `
+        (`${i.title} ${i.platform || ''}`).toLowerCase().includes(term)
+      );
+      count.textContent = `${visible.length} deals`;
+      grid.innerHTML = visible.map(i => `
         <div class="card ${claimed.has(i.id) ? 'claimed' : ''}">
           <div>
-            <div class="meta"><span>${i.source}</span><span>${new Date(i.publishedAt).toLocaleDateString()}</span></div>
-            <div class="title" style="margin-top:.35rem">${i.title}</div>
+            <div class="meta">
+              <div class="badges">
+                <span class="badge plat">${i.platform || 'Deal'}</span>
+                <span class="badge">${i.source}</span>
+              </div>
+              <span>${ago(i.publishedAt)}</span>
+            </div>
+            <div class="title">${i.title}</div>
           </div>
           <div class="actions">
             <a class="btn" href="${i.url}" target="_blank" rel="noopener">Open Deal</a>

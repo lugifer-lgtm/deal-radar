@@ -1,32 +1,17 @@
-const GAMERPOWER_URL = 'https://www.gamerpower.com/api/giveaways';
-
 export async function fetchGamerPowerGiveaways() {
-  const response = await fetch(GAMERPOWER_URL, {
-    headers: {
-      'User-Agent': 'deal-radar-bot/1.0',
-      'Accept': 'application/json',
-    },
-  });
-
-  if (!response.ok) {
-    const text = await response.text();
-    throw new Error(`GamerPower API error: ${response.status} ${response.statusText} - ${text.slice(0, 200)}`);
-  }
-
-  const data = await response.json();
-
-  // Filter for active giveaways and take top 25
-  const activeGiveaways = data
-    .filter((item) => item.status === 'active' || !item.status)
-    .slice(0, 25);
-
-  return activeGiveaways.map((item) => ({
-    id: `gp-${item.id}`,
-    title: item.title,
-    url: item.open_giveaway_url,
-    permalink: item.gamerpower_url,
-    source: item.platforms || 'GamerPower',
-    score: item.users || 0,
-    publishedAt: new Date(item.published_date).toISOString(),
+  const res = await fetch('https://www.gamerpower.com/api/giveaways');
+  if (!res.ok) throw new Error(`GamerPower HTTP ${res.status}`);
+  const data = await res.json();
+  if (!Array.isArray(data)) return [];
+  return data.filter(i => !i.status || i.status.toLowerCase() === 'active').slice(0, 25).map(i => ({
+    id: `gp-${i.id}`,
+    title: i.title,
+    platform: (i.platforms || 'PC').split(',')[0].trim(),
+    url: i.open_giveaway_url,
+    permalink: i.gamerpower_url,
+    source: 'GamerPower',
+    score: i.users || 0,
+    publishedAt: i.published_date ? new Date(i.published_date + ' UTC').toISOString() : new Date().toISOString()
   }));
 }
+export const fetchGamerPower = fetchGamerPowerGiveaways;
